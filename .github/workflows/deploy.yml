@@ -1,0 +1,65 @@
+########################################
+# GitHub Actions - CI/CD AWS Serverless
+########################################
+
+name: Deploy Serverless App
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      ########################################
+      # Checkout do código
+      ########################################
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      ########################################
+      # Configurar AWS Credentials
+      ########################################
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      ########################################
+      # Terraform Init
+      ########################################
+      - name: Terraform Init
+        run: terraform init
+
+      ########################################
+      # Terraform Plan
+      ########################################
+      - name: Terraform Plan
+        run: terraform plan
+
+      ########################################
+      # Terraform Apply
+      ########################################
+      - name: Terraform Apply
+        run: terraform apply -auto-approve
+
+      ########################################
+      # Deploy Frontend para S3
+      ########################################
+      - name: Deploy frontend to S3
+        run: |
+          aws s3 sync frontend/ s3://$(terraform output -raw frontend_bucket_name) --delete
+
+      ########################################
+      # Invalidar cache CloudFront
+      ########################################
+      - name: Invalidate CloudFront cache
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id $(terraform output -raw cloudfront_distribution_id) \
+            --paths "/*"
